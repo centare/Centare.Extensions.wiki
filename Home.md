@@ -41,3 +41,65 @@ public void DateTimeNowDeconstructTests()
     Assert.Equal(now, value);
 }
 ```
+
+## Task-Based `async` Tuple Extension Method(s)
+
+```csharp
+public static async Task TryAwaitOrLogAsync(
+    this(Task task, ILogger logger) t)
+{
+    try
+    {
+        await t.task;
+    }
+    catch (Exception ex) when (ex.TryLogException(t.logger))
+    {
+    }
+}
+
+public static async Task<T> TryAwaitOrLogAsync<T>(
+    this (Task<T> task, ILogger logger) t,
+    T defaultValue = default)
+{
+    try
+    {
+        var result = await t.task;
+        var isValueType = typeof(T).IsValueType;
+        return (isValueType && default(T).Equals(result))
+            || (!isValueType && result == null)
+            ? defaultValue 
+            : result;
+    }
+    catch (Exception ex) when (ex.TryLogException(t.logger))
+    {
+        return defaultValue;
+    }
+}
+```
+## Consuming It
+
+```csharp
+public class InputOutputBoundRepository<T> : IIOBoundRepository<T> where T : IRecord
+{    
+    private readonly IDataAccessLayer _iDal;
+    private readonly ILogger<InputOutputBoundRepository<IRecord>> _logger;
+    
+    public InputOutputBoundRepository(
+        IDataAccessLayer iDal,
+        ILogger<InputOutputBoundRepository<IRecord>> logger)
+   {
+        _iDal = iDal ?? throw new ArgumentNullException(nameof(iDal));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+    
+    // Avoid the `async` and `await` keyword here
+    // Single line expression
+    // Generic
+    // Task based async
+    // Encapsulates try / catch
+    // Handles logging
+    // Allows for default override
+    public Task<IEnumerable<T>> GetAsync(Func<T, bool> predicate)
+        => (task: _iDal.GetRecordsWhereAsync(predicate), _logger).TryAwaitOrLogAsync(Enumerable.Empty<T>());
+}
+```
